@@ -51,6 +51,10 @@ return [
     |
     */
     'paydunya' => [
+        // Temporary kill switch: when false, guest reservations are created
+        // directly (pending, paid at the hotel) instead of redirecting to
+        // PayDunya. Flip to true to re-enable online payment.
+        'enabled' => (bool) env('PAYDUNYA_ENABLED', true),
         'mode' => $paydunyaMode,
         'master_key' => env('PAYDUNYA_MASTER_KEY'),
         // Mode-specific credentials, falling back to the generic names for

@@ -30,6 +30,9 @@ class HotelBillingController extends Controller
         return response()->json([
             'data' => [
                 'currency' => $hotel->currency ?: BillingService::CURRENCY,
+                // Online payment (PayDunya) can be switched off temporarily;
+                // invoices are then settled by the platform team instead.
+                'payments_enabled' => (bool) config('services.paydunya.enabled', true),
                 'subscription' => $subscription ? [
                     'id' => $subscription->id,
                     'status' => $subscription->status,

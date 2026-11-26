@@ -184,6 +184,30 @@ class PayDunyaBookingTest extends TestCase
         $this->assertDatabaseCount('booking_intents', 0);
     }
 
+    public function test_reservation_falls_back_to_a_pending_booking_when_paydunya_is_disabled(): void
+    {
+        [$hotel, $room] = $this->hotelWithRoom();
+        config()->set('services.paydunya.enabled', false);
+        Http::fake();
+
+        $response = $this->postJson("/api/v1/hotels/{$hotel->slug}/public/bookings", $this->bookingPayload($room))
+            ->assertStatus(201)
+            ->assertJsonPath('data.payment_url', null)
+            ->assertJsonPath('data.booking.status', 'pending');
+
+        // No intent and no gateway call: the reservation exists right away,
+        // pending the hotel's approval, and the guest pays on arrival.
+        $this->assertDatabaseCount('booking_intents', 0);
+        $this->assertDatabaseCount('bookings', 1);
+
+        $booking = Booking::query()->firstOrFail();
+        $this->assertSame('pending', $booking->status);
+        $this->assertSame($response->json('data.booking.booking_number'), $booking->booking_number);
+        $this->assertSame(20000, $booking->total_cents);
+
+        Http::assertNothingSent();
+    }
+
     /* -------------------------------- IPN -------------------------------- */
 
     public function test_ipn_creates_a_confirmed_booking_and_records_the_payment(): void

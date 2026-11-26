@@ -128,9 +128,24 @@ class PayDunyaBillingTest extends TestCase
                 && $request->hasHeader('PAYDUNYA-MASTER-KEY', self::MASTER_KEY)
                 && $request['invoice']['total_amount'] === 100          // 10000 cents -> 100 XOF
                 && $request['actions']['callback_url'] === url('/api/v1/paydunya/ipn')
-                && $request['actions']['return_url'] === 'https://app.sunuhotel.test/dashboard/billing'
+                && $request['actions']['return_url'] === 'https://app.sunuhotel.test/dashboard/billing/thank-you'
                 && $request['custom_data']['invoice_id'] === $invoice->id;
         });
+    }
+
+    public function test_initiate_is_disabled_when_paydunya_is_switched_off(): void
+    {
+        [$hotel, $manager] = $this->tenant('manager');
+        $invoice = $this->invoiceFor($hotel);
+        config()->set('services.paydunya.enabled', false);
+        Http::fake();
+
+        $this->actingAs($manager, 'sanctum')
+            ->postJson("/api/v1/billing/invoices/{$invoice->id}/paydunya")
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Online payment is temporarily disabled.');
+
+        Http::assertNothingSent();
     }
 
     public function test_initiate_requires_the_manage_permission(): void

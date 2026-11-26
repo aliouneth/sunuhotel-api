@@ -40,6 +40,12 @@ class PayDunyaController extends Controller
         $hotel = $request->user()->hotel;
         abort_unless($hotel && $invoice->hotel_id === $hotel->id, 404);
 
+        // Temporary kill switch (PAYDUNYA_ENABLED). Invoices stay payable via
+        // the platform team while online payment is off.
+        if (! $this->paydunya->enabled()) {
+            return response()->json(['message' => 'Online payment is temporarily disabled.'], 503);
+        }
+
         if (! $this->paydunya->configured()) {
             return response()->json(['message' => 'Online payment is not configured.'], 503);
         }

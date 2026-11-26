@@ -47,6 +47,16 @@ class PayDunyaService
         return (bool) config('services.paydunya.mock', false);
     }
 
+    /**
+     * Temporary kill switch (PAYDUNYA_ENABLED). When disabled, guest
+     * reservations fall back to the pre-PayDunya flow: the Booking is created
+     * directly and the guest pays the hotel on arrival.
+     */
+    public function enabled(): bool
+    {
+        return (bool) config('services.paydunya.enabled', true);
+    }
+
     public function baseUrl(): string
     {
         return $this->mode() === self::MODE_LIVE ? self::BASE_LIVE : self::BASE_TEST;

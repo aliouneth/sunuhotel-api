@@ -30,11 +30,16 @@ class PublicHotelController extends Controller
     ) {}
 
     /**
-     * Public reservation request. Payment guarantees the reservation, so no
-     * Booking is created here: the requested stay is captured as a
-     * BookingIntent and the guest is redirected to PayDunya to pay the full
-     * stay total. The real, `confirmed` Booking is created only when the
-     * gateway confirms the payment (see PayDunyaBookingController::ipn).
+     * Public reservation request.
+     *
+     * With PayDunya enabled, payment guarantees the reservation: the requested
+     * stay is captured as a BookingIntent and the guest is redirected to
+     * PayDunya; the real Booking is created only when the gateway confirms the
+     * payment (see PayDunyaBookingController::ipn).
+     *
+     * With PayDunya disabled (PAYDUNYA_ENABLED=false) the pre-PayDunya flow is
+     * used instead: the Booking is created immediately as `pending`, for the
+     * hotel to accept, and the guest pays on arrival.
      */
     public function storeBooking(Request $request, string $slug)
     {
@@ -65,6 +70,41 @@ class PublicHotelController extends Controller
         // Fail fast when the rooms are already taken. The authoritative check
         // happens again, under a row lock, when the payment is fulfilled.
         $this->bookings->assertAvailable($hotel, $rooms, $validated['check_in'], $validated['check_out']);
+
+        // Temporary offline mode: no gateway, so create the reservation the way
+        // it worked before PayDunya. It stays `pending` until the hotel accepts
+        // it from the dashboard; the guest pays on arrival.
+        if (! $this->paydunya->enabled()) {
+            $booking = $this->bookings->create($hotel, null, [
+                'guest' => [
+                    'first_name' => $validated['guest']['first_name'],
+                    'last_name' => $validated['guest']['last_name'],
+                    'email' => $validated['guest']['email'] ?? null,
+                    'phone' => $validated['guest']['phone'],
+                ],
+                'check_in' => $validated['check_in'],
+                'check_out' => $validated['check_out'],
+                'rooms' => $rooms,
+                'adults' => $validated['adults'] ?? 1,
+                'children' => $validated['children'] ?? 0,
+                'source' => 'website',
+                'status' => 'pending',
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            return response()->json([
+                'data' => [
+                    'payment_url' => null,
+                    'booking' => [
+                        'id' => $booking->id,
+                        'booking_number' => $booking->booking_number,
+                        'status' => $booking->status,
+                        'total_cents' => $booking->total_cents,
+                        'currency' => $hotel->currency ?: 'XOF',
+                    ],
+                ],
+            ], 201);
+        }
 
         if (! $this->paydunya->configured()) {
             return response()->json(['message' => 'Online payment is not configured.'], 503);
@@ -232,6 +272,9 @@ class PublicHotelController extends Controller
                 ->values();
         }
 
+        $paymentsEnabled = $this->paydunya->enabled();
+        $hotels->each(fn (Hotel $hotel) => $hotel->setAttribute('payments_enabled', $paymentsEnabled));
+
         return response()->json(['data' => $hotels]);
     }
 
@@ -373,6 +416,7 @@ class PublicHotelController extends Controller
                 'city' => $hotel->city,
                 'country' => $hotel->country,
                 'currency' => $hotel->currency,
+                'payments_enabled' => $this->paydunya->enabled(),
                 'stars' => $hotel->stars,
                 'check_in_time' => $hotel->check_in_time->format('H:i'),
                 'check_out_time' => $hotel->check_out_time->format('H:i'),
