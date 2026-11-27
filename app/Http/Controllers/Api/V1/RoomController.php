@@ -54,7 +54,7 @@ class RoomController extends Controller
                 'floor' => $validated['floor'] ?? 0,
                 'room_type_id' => $roomType->id,
                 'capacity' => $validated['capacity'] ?? $roomType->base_capacity,
-                'daily_rate_cents' => $validated['daily_rate_cents'] ?? null,
+                'daily_rate_cents' => $validated['daily_rate_cents'] ?? $roomType->base_rate_cents,
                 'status' => $validated['status'] ?? 'available',
                 'keycard_code' => $validated['keycard_code'] ?? null,
                 'notes' => $validated['notes'] ?? null,

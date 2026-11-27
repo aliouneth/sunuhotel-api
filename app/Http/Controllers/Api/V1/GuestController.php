@@ -103,7 +103,10 @@ class GuestController extends Controller
                 ->map(fn ($b) => $b->only([
                     'id', 'booking_number', 'status', 'check_in', 'check_out',
                     'total_cents', 'paid_cents',
-                ]) + ['rooms' => $b->rooms->map(fn ($r) => $r->room->room_number)->implode(', ')]),
+                ]) + ['rooms' => $b->rooms
+                    ->map(fn ($r) => $r->room?->room_number)
+                    ->filter()
+                    ->implode(', ')]),
         ]);
     }
 

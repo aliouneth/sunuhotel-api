@@ -210,6 +210,45 @@ class OrderTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_accountant_can_view_orders_but_cannot_create_them(): void
+    {
+        $accountant = User::factory()->create(['hotel_id' => $this->hotel->id]);
+        app(PermissionRegistrar::class)->setPermissionsTeamId($this->hotel->id);
+        $accountant->syncRoles([Role::query()->where('name', 'accountant')->first()]);
+        HotelContext::clear();
+
+        // Read access is allowed: the panel can still show the guest's orders.
+        $this->actingAs($accountant, 'sanctum')
+            ->getJson("/api/v1/bookings/{$this->booking->id}/orders")
+            ->assertOk();
+
+        // Write access is not: the UI must not offer the add/void controls.
+        $this->actingAs($accountant, 'sanctum')
+            ->postJson("/api/v1/bookings/{$this->booking->id}/orders", [
+                'category' => 'restaurant',
+                'items' => [['description' => 'Dinner', 'quantity' => 1, 'unit_price_cents' => 5000]],
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_front_desk_can_create_orders(): void
+    {
+        $frontDesk = User::factory()->create(['hotel_id' => $this->hotel->id]);
+        app(PermissionRegistrar::class)->setPermissionsTeamId($this->hotel->id);
+        $frontDesk->syncRoles([Role::query()->where('name', 'front-desk')->first()]);
+        HotelContext::clear();
+
+        $this->actingAs($frontDesk, 'sanctum')
+            ->postJson("/api/v1/bookings/{$this->booking->id}/orders", [
+                'category' => 'restaurant',
+                'items' => [['description' => 'Dinner', 'quantity' => 1, 'unit_price_cents' => 5000]],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.total_cents', 5000);
+    }
+
     private function order(array $item): int
     {
         return (int) $this->actingAs($this->actor, 'sanctum')
